@@ -1,8 +1,9 @@
-import { getProductDetails, recentEvents, windowStart } from "@dt/db";
+import { DEFAULT_ECONOMICS, DEFAULT_REVIEW_RATE, getProductDetails, ordersFromReviews, recentEvents, windowStart } from "@dt/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HistoryChart } from "@/components/charts";
 import { Empty, EventList, ProductThumb, Section, StatCard } from "@/components/ui";
+import { UnitEconomics } from "@/components/unit-economics";
 import { ago, money, num, shortDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -36,8 +37,16 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const id = Number((await params).id);
   const data = Number.isFinite(id) ? await getProductDetails(id) : null;
   if (!data) notFound();
-  const { product, store, variants, history, ranks, daily } = data;
+  const { product, store, variants, history, ranks, daily, reviews, cost, niche } = data;
   const cur = store.currency;
+  const reviewSeries = reviews.map((r) => ({ t: shortDate(r.takenAt), reviews: r.reviewCount }));
+  const since30 = Date.now() - 30 * 864e5;
+  const baseline = [...reviews].reverse().find((r) => r.takenAt.getTime() < since30) ?? reviews[0];
+  const newReviews30 = baseline && product.reviewCount != null ? product.reviewCount - baseline.reviewCount : 0;
+  const reviewRate = Number(process.env.REVIEW_RATE) || DEFAULT_REVIEW_RATE;
+  const econDefaults = niche
+    ? { cac: niche.cac, paymentFeePct: niche.paymentFeePct, paymentFeeFixed: niche.paymentFeeFixed, returnsPct: niche.returnsPct }
+    : DEFAULT_ECONOMICS;
   const events = await recentEvents({ productId: id, limit: 20 });
 
   const stateSeries = buildStateSeries(history);
@@ -87,7 +96,46 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         <Section title="Остатки (сумма по вариантам)">
           {hasInventory ? <HistoryChart data={stateSeries} lines={[{ key: "inventory", label: "Остаток", color: "#38bdf8" }]} /> : <Empty>Остатки скрыты или товар не входит в топ для проверки.</Empty>}
         </Section>
+        <Section title="Отзывы">
+          {product.reviewCount == null ? (
+            <Empty>Отзывы не найдены: товар не входит в топ для проверки или магазин подгружает отзывы скриптом.</Empty>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-3 gap-3 text-sm">
+                <div>
+                  <div className="text-xs text-zinc-500">Всего</div>
+                  <div className="text-lg font-semibold">{num(product.reviewCount)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-zinc-500">Рейтинг</div>
+                  <div className="text-lg font-semibold">{product.rating != null ? product.rating.toFixed(2) : "—"}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-zinc-500">Новых за 30 дней</div>
+                  <div className="text-lg font-semibold">+{num(newReviews30)}</div>
+                  <div className="text-xs text-zinc-500">≈ {num(ordersFromReviews(newReviews30, reviewRate))} заказов (грубая оценка)</div>
+                </div>
+              </div>
+              {reviewSeries.length > 1 && <HistoryChart data={reviewSeries} lines={[{ key: "reviews", label: "Отзывов", color: "#f472b6" }]} />}
+            </div>
+          )}
+        </Section>
       </div>
+
+      <Section title="Юнит-экономика">
+        <p className="mb-4 text-sm text-zinc-400">
+          {niche ? `Допущения по CAC и комиссиям взяты из ниши «${niche.name}».` : "Магазин не привязан к нише, допущения по умолчанию."} Закупка сохраняется для этого товара и учитывается в экономике ниши.
+        </p>
+        <UnitEconomics
+          price={product.price ?? 0}
+          cogs={cost?.cogs ?? null}
+          shipping={cost?.shipping ?? null}
+          defaults={econDefaults}
+          currency={cur}
+          productId={product.id}
+          nicheId={store.nicheId}
+        />
+      </Section>
 
       <Section title={`Варианты (${variants.length})`}>
         <div className="overflow-x-auto">

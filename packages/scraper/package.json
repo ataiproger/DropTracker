@@ -9,6 +9,7 @@
     "inspect": "tsx --env-file-if-exists=../../.env src/cli/inspect.ts",
     "add-store": "tsx --env-file-if-exists=../../.env src/cli/add-store.ts",
     "scrape": "tsx --env-file-if-exists=../../.env src/cli/scrape.ts",
+    "discover": "tsx --env-file-if-exists=../../.env src/cli/discover.ts",
     "set-webhook": "tsx --env-file-if-exists=../../.env src/cli/set-webhook.ts",
     "seed-demo": "tsx --env-file-if-exists=../../.env src/cli/seed-demo.ts",
     "test": "tsx --test test/*.test.ts",

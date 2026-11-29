@@ -1,4 +1,4 @@
-import { listStoresWithStats, recentEvents } from "@dt/db";
+import { listNiches, listStoresWithStats, recentEvents } from "@dt/db";
 import Link from "next/link";
 import { AddStoreForm } from "@/components/add-store-form";
 import { Empty, EventList, Section, StatCard } from "@/components/ui";
@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function HomePage() {
-  const [rows, events] = await Promise.all([listStoresWithStats(), recentEvents({ limit: 15 })]);
+  const [rows, events, nicheRows] = await Promise.all([listStoresWithStats(), recentEvents({ limit: 15 }), listNiches()]);
+  const niches = nicheRows.map((n) => n.niche);
+  const nicheName = new Map(niches.map((n) => [n.id, n.name]));
   const totalRevenue7d = rows.reduce((s, r) => s + r.revenue7d, 0);
   const totalOrders7d = rows.reduce((s, r) => s + r.orders7d, 0);
   const totalNew7d = rows.reduce((s, r) => s + r.newProducts7d, 0);
@@ -22,7 +24,7 @@ export default async function HomePage() {
           <p className="text-sm text-zinc-400">Оценка выручки по изменению остатков, бестселлеры и новые товары.</p>
         </div>
         <div className="w-full max-w-md">
-          <AddStoreForm />
+          <AddStoreForm niches={niches} />
         </div>
       </div>
 
@@ -59,6 +61,7 @@ export default async function HomePage() {
                       </Link>
                       <div className="text-xs text-zinc-500">
                         {store.domain}
+                        {store.nicheId != null && ` · ${nicheName.get(store.nicheId) ?? ""}`}
                         {!store.inventoryTracked && store.lastScrapedAt && " · остатки скрыты"}
                       </div>
                     </td>

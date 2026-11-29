@@ -1,4 +1,4 @@
-import { allStoresBasic, researchProducts, type ResearchSort } from "@dt/db";
+import { allStoresBasic, listNiches, researchProducts, type ResearchSort } from "@dt/db";
 import Link from "next/link";
 import { Empty, ProductThumb, Section } from "@/components/ui";
 import { ago, money, num } from "@/lib/format";
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 const SORTS: { value: ResearchSort; label: string }[] = [
   { value: "sales7d", label: "Выручка за 7 дней" },
   { value: "sales30d", label: "Выручка за 30 дней" },
+  { value: "reviews30d", label: "Новые отзывы за 30 дней" },
   { value: "rank", label: "Место в бестселлерах" },
   { value: "newest", label: "Сначала новые" },
   { value: "price_asc", label: "Цена по возрастанию" },
@@ -21,11 +22,13 @@ const optNum = (v?: string) => (v && Number.isFinite(Number(v)) ? Number(v) : un
 export default async function ResearchPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const sort = (SORTS.find((s) => s.value === sp.sort)?.value ?? "sales7d") as ResearchSort;
-  const [stores, rows] = await Promise.all([
+  const [stores, nicheRows, rows] = await Promise.all([
     allStoresBasic(),
+    listNiches(),
     researchProducts({
       q: sp.q || undefined,
       storeId: optNum(sp.store),
+      nicheId: optNum(sp.niche),
       newDays: optNum(sp.new),
       minPrice: optNum(sp.min),
       maxPrice: optNum(sp.max),
@@ -55,6 +58,17 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
             ))}
           </select>
         </label>
+        {nicheRows.length > 0 && (
+          <label className="flex flex-col gap-1 text-xs text-zinc-400">
+            Ниша
+            <select name="niche" defaultValue={sp.niche ?? ""} className="input w-40">
+              <option value="">Все</option>
+              {nicheRows.map(({ niche }) => (
+                <option key={niche.id} value={niche.id}>{niche.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
           Новые за
           <select name="new" defaultValue={sp.new ?? ""} className="input w-32">
@@ -98,6 +112,8 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
                   <th className="text-right">Продажи 7д</th>
                   <th className="text-right">Выручка 7д</th>
                   <th className="text-right">Выручка 30д</th>
+                  <th className="text-right">Отзывы</th>
+                  <th className="text-right">Рейтинг</th>
                   <th>Замечен</th>
                 </tr>
               </thead>
@@ -116,6 +132,11 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
                     <td className="text-right">{num(r.units7d)}</td>
                     <td className="text-right">{money(r.revenue7d, r.currency)}</td>
                     <td className="text-right">{money(r.revenue30d, r.currency)}</td>
+                    <td className="text-right">
+                      {num(r.product.reviewCount)}
+                      {r.reviews30d > 0 && <div className="text-xs text-emerald-400">+{num(r.reviews30d)} за 30д</div>}
+                    </td>
+                    <td className="text-right">{r.product.rating != null ? r.product.rating.toFixed(1) : "—"}</td>
                     <td className="text-xs text-zinc-400">{ago(r.product.firstSeenAt)}</td>
                   </tr>
                 ))}

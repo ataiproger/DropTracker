@@ -11,8 +11,12 @@ import {
   eq as eqId,
   events,
   getDb,
+  niches,
+  productCosts,
   productDailyStats,
   products,
+  reviewSnapshots,
+  storeCandidates,
   storeDailyStats,
   stores,
   variants,
@@ -29,17 +33,21 @@ let seed = 7;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const day = (n: number) => new Date(Date.now() - n * 864e5);
 
-const raw = postgres(url, { prepare: false, max: 1 });
-const [{ exists }] = await raw`select to_regclass('public.stores') is not null as exists`;
-if (!exists) {
-  const dir = join(import.meta.dirname, "../../../db/drizzle");
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) {
-    for (const stmt of readFileSync(join(dir, f), "utf8").split("--> statement-breakpoint")) {
-      if (stmt.trim()) await raw.unsafe(stmt);
+// duplicate table / column / object / index: that part of a migration is already applied
+const ALREADY_APPLIED = new Set(["42P07", "42701", "42710", "42P16"]);
+const raw = postgres(url, { prepare: false, max: 1, onnotice: () => {} });
+const dir = join(import.meta.dirname, "../../../db/drizzle");
+for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) {
+  for (const stmt of readFileSync(join(dir, f), "utf8").split("--> statement-breakpoint")) {
+    if (!stmt.trim()) continue;
+    try {
+      await raw.unsafe(stmt);
+    } catch (err) {
+      if (!ALREADY_APPLIED.has((err as { code?: string }).code ?? "")) throw err;
     }
   }
-  console.log("schema created");
 }
+console.log("schema up to date");
 await raw.end();
 
 const db = getDb();
@@ -54,10 +62,15 @@ const CATALOG: Record<string, string[]> = {
   "Cozy Corner Home": ["Sunset Lamp", "Cloud Slides", "Heated Throw Blanket", "Aroma Diffuser", "Galaxy Projector", "Floating Shelves", "Velvet Pillow Covers", "Ice Roller", "Electric Spin Scrubber", "Moon Lamp"],
 };
 
+const [cozyNiche] = await db
+  .insert(niches)
+  .values({ name: "Уют и питомцы", keywords: ["pet bed", "dog", "lamp", "blanket"], cac: 14 })
+  .returning();
+
 const storeMeta = [
-  { name: "Glow Pets", domain: "glowpets-demo.com", theme: "Dawn", apps: ["Klaviyo", "Judge.me", "ReConvert"], adPixels: ["Facebook", "TikTok"] },
-  { name: "Urban Nomad", domain: "urbannomad-demo.com", theme: "Impulse", apps: ["Loox", "Omnisend", "Vitals"], adPixels: ["Facebook", "Google"] },
-  { name: "Cozy Corner Home", domain: "cozycorner-demo.com", theme: "Sense", apps: ["Klaviyo", "Rebuy", "Okendo"], adPixels: ["TikTok", "Pinterest"] },
+  { name: "Glow Pets", domain: "glowpets-demo.com", theme: "Dawn", apps: ["Klaviyo", "Judge.me", "ReConvert"], adPixels: ["Facebook", "TikTok"], nicheId: cozyNiche.id },
+  { name: "Urban Nomad", domain: "urbannomad-demo.com", theme: "Impulse", apps: ["Loox", "Omnisend", "Vitals"], adPixels: ["Facebook", "Google"], nicheId: null },
+  { name: "Cozy Corner Home", domain: "cozycorner-demo.com", theme: "Sense", apps: ["Klaviyo", "Rebuy", "Okendo"], adPixels: ["TikTok", "Pinterest"], nicheId: cozyNiche.id },
 ];
 
 for (const m of storeMeta) {
@@ -104,6 +117,16 @@ for (const m of storeMeta) {
       await db.insert(variantSnapshots).values({ variantId: v.id, takenAt: day(d), price: d < 5 && i === 2 ? price - 5 : price, inventory, available: true });
     }
     await db.update(variants).set({ inventory }).where(eqId(variants.id, v.id));
+
+    let reviewCount = Math.round(popularity[i] * 400 + rand() * 20);
+    const rating = Math.round((4 + rand()) * 10) / 10;
+    for (let d = 35; d >= 0; d -= 5) {
+      await db.insert(reviewSnapshots).values({ productId: p.id, takenAt: day(d), reviewCount, rating });
+      reviewCount += Math.round(popularity[i] * 6 * rand());
+    }
+    await db.update(products).set({ reviewCount, rating, reviewsCheckedAt: day(0.1) }).where(eqId(products.id, p.id));
+    await db.insert(reviewSnapshots).values({ productId: p.id, takenAt: day(0.1), reviewCount, rating });
+    if (i < 3) await db.insert(productCosts).values({ productId: p.id, cogs: Math.round(price * (0.2 + rand() * 0.2) * 100) / 100, shipping: 4.5 });
   }
 
   const ranked = titles.map((t, i) => ({ i, pop: popularity[i] })).sort((a, b) => b.pop - a.pop);
@@ -138,5 +161,11 @@ for (const m of storeMeta) {
   ]);
   console.log(`seeded ${m.name}`);
 }
+
+await db.insert(storeCandidates).values([
+  { nicheId: cozyNiche.id, domain: "pawsome-demo.com", name: "Pawsome Supply", currency: "USD", relevance: 0.42, productsCount: 64, medianPrice: 27.5, oldestProductAt: day(400) },
+  { nicheId: cozyNiche.id, domain: "lumen-nest-demo.com", name: "Lumen Nest", currency: "USD", relevance: 0.18, productsCount: 120, medianPrice: 39.9, oldestProductAt: day(90) },
+]);
+console.log("seeded niche, reviews, costs and candidates");
 
 await closeDb();

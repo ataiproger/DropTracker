@@ -3,6 +3,8 @@
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -38,6 +40,20 @@ export function RevenueChart({ data, currency }: { data: { date: string; revenue
         <Area type="monotone" dataKey="revenue" stroke="#10b981" fill="url(#rev)" strokeWidth={2} />
         <Area type="monotone" dataKey="units" stroke="#38bdf8" fill="transparent" strokeWidth={1.5} />
       </AreaChart>
+    </ResponsiveContainer>
+  );
+}
+
+export function BarsChart({ data, label }: { data: { label: string; count: number }[]; label: string }) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={data} margin={{ left: 0, right: 8, top: 8 }}>
+        <CartesianGrid stroke="#27272a" vertical={false} />
+        <XAxis dataKey="label" {...axis} />
+        <YAxis {...axis} width={40} allowDecimals={false} />
+        <Tooltip {...tooltipStyle} cursor={{ fill: "#27272a" }} formatter={(v: number) => [v, label]} />
+        <Bar dataKey="count" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+      </BarChart>
     </ResponsiveContainer>
   );
 }

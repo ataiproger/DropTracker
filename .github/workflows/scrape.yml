@@ -34,3 +34,4 @@ jobs:
           INVENTORY_TOP_N: ${{ vars.INVENTORY_TOP_N || '40' }}
           REQUEST_DELAY_MS: ${{ vars.REQUEST_DELAY_MS || '1500' }}
           SPIKE_MIN_UNITS: ${{ vars.SPIKE_MIN_UNITS || '5' }}
+          REVIEWS_TOP_N: ${{ vars.REVIEWS_TOP_N || '20' }}

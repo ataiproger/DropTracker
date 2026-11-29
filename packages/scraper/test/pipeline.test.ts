@@ -22,7 +22,10 @@ const state = {
   bestSellers: ["alpha"],
   blockBestSellers: false,
   blockCart: false,
+  reviews: new Map<string, { count: number; rating: number }>([["alpha", { count: 10, rating: 4.8 }]]),
 };
+const CANDIDATE = "hoodie-candidate.com";
+process.env.SERPER_API_KEY = "test-serper";
 const telegramMessages: string[] = [];
 
 function shopifyProduct(p: (typeof state.products)[number]) {
@@ -56,8 +59,35 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     telegramMessages.push(JSON.parse(String(init?.body)).text);
     return respond(url.href, 200, { ok: true });
   }
+  if (url.host === "google.serper.dev") {
+    return respond(url.href, 200, {
+      organic: [
+        { link: `https://www.${CANDIDATE}/products/warm-hoodie` },
+        { link: "https://www.amazon.com/hoodie/dp/123" },
+        { link: `https://${DOMAIN}/products/alpha` },
+        { link: "https://not-a-shop.com/hoodies" },
+      ],
+    });
+  }
+  if (url.host === "not-a-shop.com") return respond(url.href, 404, "not found", "text/plain");
+  if (url.host === CANDIDATE) {
+    if (url.pathname === "/meta.json") return respond(url.href, 200, { name: "Hoodie Candidate", currency: "EUR", myshopify_domain: "hc.myshopify.com", published_products_count: 2 });
+    if (url.pathname === "/products.json") {
+      const items = [
+        { ...shopifyProduct({ id: 100, handle: "warm-hoodie", title: "Warm Hoodie", price: "30.00" }), created_at: "2025-03-01T00:00:00Z" },
+        shopifyProduct({ id: 101, handle: "mug", title: "Coffee Mug", price: "10.00" }),
+      ];
+      return respond(url.href, 200, { products: Number(url.searchParams.get("page") ?? 1) === 1 ? items : [] });
+    }
+    return respond(url.href, 404, "not found", "text/plain");
+  }
   assert.equal(url.host, DOMAIN);
   const page = Number(url.searchParams.get("page") ?? 1);
+  if (url.pathname.startsWith("/products/")) {
+    const r = state.reviews.get(url.pathname.slice("/products/".length));
+    const ld = r ? `<script type="application/ld+json">{"@type":"Product","aggregateRating":{"@type":"AggregateRating","ratingValue":"${r.rating}","reviewCount":"${r.count}"}}</script>` : "";
+    return respond(url.href, 200, `<html><head>${ld}</head><body>product</body></html>`, "text/html");
+  }
   switch (url.pathname) {
     case "/meta.json":
       return respond(url.href, 200, { name: "Fake Store", currency: "USD", country: "US", myshopify_domain: "fake.myshopify.com", published_products_count: state.products.length });
@@ -165,7 +195,9 @@ test("scrape pipeline: snapshots, sales estimate, events, queries", async () => 
   state.inventory.set(11, 1);
   const rankSnapsBefore = (await db.select().from(dbPkg.bestsellerSnapshots)).length;
   const [again2] = await db.select().from(dbPkg.stores);
+  const reviewsBefore4 = (await db.select().from(dbPkg.reviewSnapshots)).length;
   const s4 = await scrapeStore(again2);
+  assert.equal((await db.select().from(dbPkg.reviewSnapshots)).length, reviewsBefore4);
   assert.equal(s4.events.filter((e) => e.type === "top10").length, 0);
   assert.equal(s4.unitsSold, 0);
   const [alphaVariant] = await db.select().from(dbPkg.variants).where(dbPkg.eq(dbPkg.variants.shopifyId, 11));
@@ -173,5 +205,108 @@ test("scrape pipeline: snapshots, sales estimate, events, queries", async () => 
   assert.deepEqual((await dbPkg.topByRank(store.id)).map((p) => p.handle), ["beta", "alpha", "gamma"]);
   assert.equal((await db.select().from(dbPkg.bestsellerSnapshots)).length, rankSnapsBefore);
 
+  // reviews: checked on run 1, skipped while fresh, re-checked after a day, snapshot only on change
+  const reviewRows = () => db.select().from(dbPkg.reviewSnapshots);
+  assert.equal((await reviewRows()).length, 1);
+  let [alphaRow] = await db.select().from(dbPkg.products).where(dbPkg.eq(dbPkg.products.handle, "alpha"));
+  assert.equal(alphaRow.reviewCount, 10);
+  assert.equal(alphaRow.rating, 4.8);
+
+  state.blockBestSellers = false;
+  state.blockCart = false;
+  state.reviews.set("alpha", { count: 15, rating: 4.8 });
+  const expireReviewChecks = () => db.update(dbPkg.products).set({ reviewsCheckedAt: new Date(Date.now() - 2 * 864e5) });
+  await expireReviewChecks();
+  await scrapeStore((await db.select().from(dbPkg.stores))[0]);
+  [alphaRow] = await db.select().from(dbPkg.products).where(dbPkg.eq(dbPkg.products.handle, "alpha"));
+  assert.equal(alphaRow.reviewCount, 15);
+  assert.equal((await reviewRows()).length, 2);
+
+  await expireReviewChecks();
+  await scrapeStore((await db.select().from(dbPkg.stores))[0]);
+  assert.equal((await reviewRows()).length, 2);
+
+  const byReviews = await dbPkg.researchProducts({ sort: "reviews30d" });
+  assert.equal(byReviews[0].product.handle, "alpha");
+  assert.equal(byReviews[0].reviews30d, 5);
+
+  // niche overview
+  const niche = await dbPkg.createNiche({ name: "Apparel", keywords: ["hoodie"] });
+  await dbPkg.setStoreNiche(store.id, niche.id);
+  const overview = await dbPkg.nicheOverview(niche.id);
+  assert.ok(overview);
+  assert.equal(overview.stores.length, 1);
+  assert.equal(overview.stores[0].share, 1);
+  assert.equal(overview.concentration.top1Share, 1);
+  assert.equal(overview.concentration.hhi, 10000);
+  assert.equal(overview.prices.median, 8);
+  assert.equal(overview.inventoryCoverage, 1);
+  assert.equal(overview.reviews.newReviews30d, 5);
+  assert.ok(overview.revenue30d >= 200);
+  assert.equal((await dbPkg.researchProducts({ nicheId: niche.id })).length, 3);
+  assert.equal((await dbPkg.researchProducts({ nicheId: niche.id + 1 })).length, 0);
+  assert.equal((await dbPkg.listNiches())[0].storesCount, 1);
+
+  await dbPkg.setProductCost(alphaRow.id, 5, 3);
+  await dbPkg.setProductCost(alphaRow.id, 6, 3);
+  const costed = await dbPkg.nicheCostedProducts(niche.id);
+  assert.equal(costed.length, 1);
+  assert.equal(costed[0].cogs, 6);
+
+  // competitor discovery: marketplaces, tracked stores and non-Shopify sites are filtered out
+  const { discoverForNiche } = await import("../src/discover");
+  const found = await discoverForNiche(niche.id);
+  assert.deepEqual(found.saved.map((c) => c.domain), [CANDIDATE]);
+  const [cand] = await dbPkg.listCandidates(niche.id);
+  assert.equal(cand.relevance, 0.5);
+  assert.equal(cand.medianPrice, 20);
+  assert.equal(cand.productsCount, 2);
+  assert.equal(cand.currency, "EUR");
+  assert.equal((await discoverForNiche(niche.id)).saved.length, 0);
+  await dbPkg.setCandidateStatus(cand.id, "ignored");
+  assert.equal((await dbPkg.listCandidates(niche.id)).length, 0);
+
   await pg.close();
+});
+
+test("parseReviews: JSON-LD, Judge.me, Loox, nothing", async () => {
+  const { parseReviews } = await import("../src/shopify");
+  assert.deepEqual(
+    parseReviews(`<script type="application/ld+json">[{"@type":"Product","offers":{},"aggregateRating":{"ratingValue":4.6,"ratingCount":"321"}}]</script>`),
+    { count: 321, rating: 4.6 },
+  );
+  assert.deepEqual(
+    parseReviews(`<div class='jdgm-prev-badge' data-average-rating='4.10' data-number-of-reviews='7'></div><div class="jdgm-widget jdgm-rev-widg" data-average-rating="4.90" data-number-of-reviews="88"></div>`),
+    { count: 88, rating: 4.9 },
+  );
+  assert.deepEqual(
+    parseReviews(`<div class="loox-rating" data-id="5" data-rating="3.0" data-raters="2"></div><div class="loox-rating" data-id="42" data-rating="4.7" data-raters="150"></div>`, 42),
+    { count: 150, rating: 4.7 },
+  );
+  assert.equal(parseReviews(`<script type="application/ld+json">{broken</script><div>no reviews</div>`), null);
+});
+
+test("economics and discover helpers", async () => {
+  const { unitEconomics, concentration, quantile, priceBuckets, ordersFromReviews } = await import("@dt/db");
+  const { buildQueries, domainFromUrl, keywordRelevance } = await import("../src/discover");
+
+  const e = unitEconomics({ price: 40, cogs: 10, shipping: 5, cac: 12, paymentFeePct: 2.9, paymentFeeFixed: 0.3, returnsPct: 3 });
+  assert.ok(Math.abs(e.fees - 1.46) < 1e-9);
+  assert.ok(Math.abs(e.contribution - 22.34) < 1e-9);
+  assert.ok(Math.abs(e.profit - 10.34) < 1e-9);
+  assert.ok(Math.abs(e.breakEvenRoas! - 40 / 22.34) < 1e-9);
+  assert.equal(unitEconomics({ price: 10, cogs: 12, shipping: 0, cac: 0, paymentFeePct: 0, paymentFeeFixed: 0, returnsPct: 0 }).breakEvenRoas, null);
+
+  assert.deepEqual(concentration([50, 30, 20]), { top1Share: 0.5, top3Share: 1, hhi: 3800 });
+  assert.deepEqual(concentration([]), { top1Share: 0, top3Share: 0, hhi: 0 });
+  assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5);
+  assert.equal(quantile([], 0.5), null);
+  assert.equal(priceBuckets([10, 12, 15, 20, 30, 45]).reduce((s, b) => s + b.count, 0), 6);
+  assert.equal(ordersFromReviews(10, 0.02), 500);
+
+  assert.equal(keywordRelevance(["Dog Bed Large", "Cat Toy", "Orthopedic dog bed"], ["dog bed"]), 2 / 3);
+  assert.equal(domainFromUrl("https://www.Cool-Shop.com/products/x"), "cool-shop.com");
+  assert.equal(domainFromUrl("https://www.amazon.co.uk/x"), null);
+  assert.equal(domainFromUrl("https://apps.shopify.com/judgeme"), null);
+  assert.deepEqual(buildQueries(["a", "b"], 3), ['"a" "powered by shopify"', '"b" "powered by shopify"', "a site:myshopify.com"]);
 });

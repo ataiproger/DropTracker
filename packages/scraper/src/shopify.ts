@@ -150,6 +150,86 @@ export async function probeInventory(domain: string, variantId: number): Promise
   return null;
 }
 
+export interface ProductReviews {
+  count: number;
+  rating: number | null;
+}
+
+function findAggregateRating(node: unknown, out: ProductReviews[]) {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const n of node) findAggregateRating(n, out);
+    return;
+  }
+  const obj = node as Record<string, unknown>;
+  const agg = obj.aggregateRating as Record<string, unknown> | undefined;
+  if (agg && typeof agg === "object") {
+    const count = Number(agg.reviewCount ?? agg.ratingCount);
+    const rating = Number(agg.ratingValue);
+    if (Number.isFinite(count) && count >= 0) out.push({ count: Math.round(count), rating: Number.isFinite(rating) ? rating : null });
+  }
+  for (const [k, v] of Object.entries(obj)) if (k !== "aggregateRating") findAggregateRating(v, out);
+}
+
+/** Attributes of the first opening tag whose class list contains `cls` (and data-id, when given). */
+function tagAttrs(html: string, cls: string, dataId?: number): Record<string, string> | null {
+  const tagRe = new RegExp(`<[a-z]+[^>]*class=["'][^"']*\\b${cls}\\b[^"']*["'][^>]*>`, "gi");
+  let first: Record<string, string> | null = null;
+  for (const m of html.matchAll(tagRe)) {
+    const attrs: Record<string, string> = {};
+    for (const a of m[0].matchAll(/([a-z0-9_:-]+)=["']([^"']*)["']/gi)) attrs[a[1].toLowerCase()] = a[2];
+    if (dataId != null && attrs["data-id"] === String(dataId)) return attrs;
+    first ??= attrs;
+  }
+  return first;
+}
+
+function fromAttrs(attrs: Record<string, string> | null, countKey: string, ratingKey: string): ProductReviews | null {
+  if (!attrs || attrs[countKey] == null) return null;
+  const count = Number(attrs[countKey]);
+  const rating = Number(attrs[ratingKey]);
+  return Number.isFinite(count) ? { count, rating: Number.isFinite(rating) && rating > 0 ? rating : null } : null;
+}
+
+/**
+ * Review count and rating from a product page. Product pages also render badges of related products,
+ * so the product's own widget is preferred over the first badge found.
+ */
+export function parseReviews(html: string, shopifyProductId?: number): ProductReviews | null {
+  const ld: ProductReviews[] = [];
+  for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      findAggregateRating(JSON.parse(m[1]), ld);
+    } catch {
+      // themes often ship broken JSON-LD, ignore it
+    }
+  }
+  if (ld.length) return ld.sort((a, b) => b.count - a.count)[0];
+
+  const judgeme = fromAttrs(tagAttrs(html, "jdgm-rev-widg"), "data-number-of-reviews", "data-average-rating")
+    ?? fromAttrs(tagAttrs(html, "jdgm-prev-badge"), "data-number-of-reviews", "data-average-rating");
+  if (judgeme) return judgeme;
+
+  const loox = fromAttrs(tagAttrs(html, "loox-rating", shopifyProductId), "data-raters", "data-rating");
+  if (loox) return loox;
+
+  const okendoCount = html.match(/"reviewCount"\s*:\s*"?(\d+)/);
+  if (okendoCount && /okendo|oke-/i.test(html)) {
+    const rating = Number(html.match(/"averageRating"\s*:\s*"?([\d.]+)/)?.[1]);
+    return { count: Number(okendoCount[1]), rating: Number.isFinite(rating) ? rating : null };
+  }
+
+  const stamped = fromAttrs(tagAttrs(html, "stamped-product-reviews-badge", shopifyProductId), "data-count", "data-rating");
+  if (stamped) return stamped;
+  return null;
+}
+
+export async function fetchProductReviews(domain: string, handle: string, shopifyProductId?: number): Promise<ProductReviews | null> {
+  const res = await request(`https://${domain}/products/${encodeURIComponent(handle)}`, {}, 1);
+  if (res.status !== 200) return null;
+  return parseReviews(res.text, shopifyProductId);
+}
+
 const APP_SIGNATURES: Record<string, RegExp> = {
   Klaviyo: /klaviyo/i,
   "Judge.me": /judge\.me|judgeme/i,

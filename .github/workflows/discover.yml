@@ -1,0 +1,36 @@
+name: discover
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      niche:
+        description: "Niche id to search competitors for (empty = all niches with keywords)"
+        required: false
+        default: ""
+
+concurrency:
+  group: discover
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run discover -- "$NICHE"
+        env:
+          NICHE: ${{ github.event.inputs.niche }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALLOWED_IDS: ${{ secrets.TELEGRAM_ALLOWED_IDS }}
+          REQUEST_DELAY_MS: ${{ vars.REQUEST_DELAY_MS || '1500' }}
+          DISCOVER_MAX_QUERIES: ${{ vars.DISCOVER_MAX_QUERIES || '12' }}

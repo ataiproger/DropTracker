@@ -1,7 +1,7 @@
-import { getStore, newProducts, recentEvents, storeDailySeries, topByRank, topBySales, windowStart } from "@dt/db";
+import { getStore, listNiches, newProducts, recentEvents, storeDailySeries, topByRank, topBySales, windowStart } from "@dt/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteStoreAction, refreshStoreAction } from "@/app/actions";
+import { deleteStoreAction, refreshStoreAction, setStoreNicheAction } from "@/app/actions";
 import { RevenueChart } from "@/components/charts";
 import { Empty, EventList, ProductThumb, Section, StatCard } from "@/components/ui";
 import { ago, money, num, shortDate } from "@/lib/format";
@@ -14,13 +14,14 @@ export default async function StorePage({ params }: { params: Promise<{ id: stri
   const store = Number.isFinite(id) ? await getStore(id) : null;
   if (!store) notFound();
 
-  const [series, ranked, selling, fresh, priceEvents, allEvents] = await Promise.all([
+  const [series, ranked, selling, fresh, priceEvents, allEvents, nicheRows] = await Promise.all([
     storeDailySeries(id, 30),
     topByRank(id, 20),
     topBySales(id, 30, 20),
     newProducts(id, 14, 20),
     recentEvents({ storeId: id, type: "price_change", limit: 15 }),
     recentEvents({ storeId: id, limit: 20 }),
+    listNiches(),
   ]);
   const cur = store.currency;
   const d7 = windowStart(7);
@@ -42,7 +43,17 @@ export default async function StorePage({ params }: { params: Promise<{ id: stri
           </div>
           {store.lastError && <div className="mt-2 text-sm text-rose-400">Ошибка последнего сбора: {store.lastError}</div>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <form action={setStoreNicheAction} className="flex gap-2">
+            <input type="hidden" name="storeId" value={store.id} />
+            <select name="nicheId" defaultValue={store.nicheId ?? ""} className="input w-44">
+              <option value="">Без ниши</option>
+              {nicheRows.map(({ niche }) => (
+                <option key={niche.id} value={niche.id}>{niche.name}</option>
+              ))}
+            </select>
+            <button className="btn-ghost">Сохранить нишу</button>
+          </form>
           <form action={refreshStoreAction}>
             <input type="hidden" name="id" value={store.id} />
             <button className="btn-ghost">Обновить сейчас</button>

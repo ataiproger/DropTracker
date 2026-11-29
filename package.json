@@ -12,6 +12,7 @@
     "inspect": "npm run inspect -w @dt/scraper --",
     "add-store": "npm run add-store -w @dt/scraper --",
     "scrape": "npm run scrape -w @dt/scraper",
+    "discover": "npm run discover -w @dt/scraper --",
     "bot:webhook": "npm run set-webhook -w @dt/scraper",
     "seed-demo": "npm run seed-demo -w @dt/scraper",
     "test": "npm test --workspaces --if-present",

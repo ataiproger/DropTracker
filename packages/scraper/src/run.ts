@@ -7,6 +7,7 @@ import {
   lt,
   productDailyStats,
   products,
+  reviewSnapshots,
   sql,
   storeDailyStats,
   stores,
@@ -19,6 +20,7 @@ import {
 import {
   fetchAllProducts,
   fetchBestSellerHandles,
+  fetchProductReviews,
   fetchStoreMeta,
   fetchStoreTech,
   normalizeDomain,
@@ -33,6 +35,9 @@ const INVENTORY_TOP_N = Number(process.env.INVENTORY_TOP_N ?? 40);
 const MAX_PROBES_PER_STORE = INVENTORY_TOP_N * 4;
 const SPIKE_MIN_UNITS = Number(process.env.SPIKE_MIN_UNITS ?? 5);
 const BESTSELLER_SNAPSHOT_LIMIT = 50;
+const REVIEWS_TOP_N = Number(process.env.REVIEWS_TOP_N ?? 20);
+// slightly under a day so that a 6-hourly cron still re-checks each product daily
+const REVIEWS_INTERVAL_MS = 23 * 3600e3;
 
 interface NewEvent {
   type: EventType;
@@ -207,6 +212,43 @@ export async function scrapeStore(store: Store): Promise<ScrapeSummary> {
     }
     // stop wasting requests if inventory is clearly hidden
     if (probes >= 10 && !trackedFound) break;
+  }
+
+  // --- reviews for best sellers, at most once a day per product ---
+  const reviewTargets = (ranked.length ? ranked : shopProducts)
+    .slice(0, REVIEWS_TOP_N)
+    .filter((p) => {
+      const checked = existingByShopifyId.get(p.id)?.reviewsCheckedAt;
+      return !checked || now.getTime() - checked.getTime() >= REVIEWS_INTERVAL_MS;
+    });
+  let reviewsFound = 0;
+  let reviewsTried = 0;
+  for (const p of reviewTargets) {
+    const productId = productIdByShopifyId.get(p.id)!;
+    const old = existingByShopifyId.get(p.id);
+    let found: Awaited<ReturnType<typeof fetchProductReviews>>;
+    try {
+      found = await fetchProductReviews(domain, p.handle, p.id);
+    } catch (err) {
+      if (!(err instanceof RateLimitedError)) throw err;
+      console.warn(`reviews rate-limited for ${domain}, skipping reviews this run`);
+      break;
+    }
+    reviewsTried++;
+    if (!found) {
+      await db.update(products).set({ reviewsCheckedAt: now }).where(eq(products.id, productId));
+      // no review widget in the HTML of the first pages: the store renders reviews with JS only
+      if (reviewsTried >= 5 && reviewsFound === 0) break;
+      continue;
+    }
+    reviewsFound++;
+    await db
+      .update(products)
+      .set({ reviewCount: found.count, rating: found.rating, reviewsCheckedAt: now })
+      .where(eq(products.id, productId));
+    if (old?.reviewCount !== found.count || old?.rating !== found.rating) {
+      await db.insert(reviewSnapshots).values({ productId, takenAt: now, reviewCount: found.count, rating: found.rating });
+    }
   }
 
   const variantRows: (typeof variants.$inferInsert)[] = [];
