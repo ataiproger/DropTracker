@@ -24,7 +24,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
   const sort = (SORTS.find((s) => s.value === sp.sort)?.value ?? "sales7d") as ResearchSort;
   const [stores, nicheRows, rows] = await Promise.all([
     allStoresBasic(),
-    listNiches(),
+    listNiches().catch(() => []),
     researchProducts({
       q: sp.q || undefined,
       storeId: optNum(sp.store),

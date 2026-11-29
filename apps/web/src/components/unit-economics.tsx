@@ -1,8 +1,8 @@
 "use client";
 
-import { unitEconomics, type EconomicsDefaults } from "@dt/db/economics";
 import { useActionState, useState } from "react";
 import { saveProductCostAction, type ActionState } from "@/app/actions";
+import { unitEconomics, type EconomicsDefaults } from "@/lib/economics";
 import { money } from "@/lib/format";
 
 const toNum = (v: string) => {

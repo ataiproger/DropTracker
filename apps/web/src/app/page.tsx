@@ -8,8 +8,17 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function HomePage() {
-  const [rows, events, nicheRows] = await Promise.all([listStoresWithStats(), recentEvents({ limit: 15 }), listNiches()]);
-  const niches = nicheRows.map((n) => n.niche);
+  // niches is optional UI chrome: a missing migration must not take down the whole dashboard
+  const [rows, events, niches] = await Promise.all([
+    listStoresWithStats(),
+    recentEvents({ limit: 15 }),
+    listNiches()
+      .then((rows) => rows.map(({ niche }) => ({ id: niche.id, name: niche.name })))
+      .catch((err) => {
+        console.error("listNiches failed", err);
+        return [] as { id: number; name: string }[];
+      }),
+  ]);
   const nicheName = new Map(niches.map((n) => [n.id, n.name]));
   const totalRevenue7d = rows.reduce((s, r) => s + r.revenue7d, 0);
   const totalOrders7d = rows.reduce((s, r) => s + r.orders7d, 0);

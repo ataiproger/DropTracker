@@ -1,4 +1,5 @@
-import { DEFAULT_ECONOMICS, DEFAULT_REVIEW_RATE, getProductDetails, ordersFromReviews, recentEvents, windowStart } from "@dt/db";
+import { DEFAULT_REVIEW_RATE, getProductDetails, ordersFromReviews, recentEvents, windowStart } from "@dt/db";
+import { DEFAULT_ECONOMICS } from "@/lib/economics";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HistoryChart } from "@/components/charts";

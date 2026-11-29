@@ -17,6 +17,6 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // the Telegram webhook authenticates with its own secret token
-  matcher: ["/((?!api/telegram|_next/static|_next/image|favicon.ico).*)"],
+  // telegram webhook uses its own secret; /api/health is a public deploy probe
+  matcher: ["/((?!api/telegram|api/health|_next/static|_next/image|favicon.ico).*)"],
 };

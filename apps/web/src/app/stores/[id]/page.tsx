@@ -21,7 +21,7 @@ export default async function StorePage({ params }: { params: Promise<{ id: stri
     newProducts(id, 14, 20),
     recentEvents({ storeId: id, type: "price_change", limit: 15 }),
     recentEvents({ storeId: id, limit: 20 }),
-    listNiches(),
+    listNiches().catch(() => []),
   ]);
   const cur = store.currency;
   const d7 = windowStart(7);
