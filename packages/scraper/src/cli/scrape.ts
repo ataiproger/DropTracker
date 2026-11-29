@@ -1,6 +1,6 @@
 import { closeDb, eq, getDb, stores } from "@dt/db";
 import { cleanupOldData, formatSummaryForTelegram, scrapeStore } from "../run";
-import { RateLimitedError } from "../http";
+import { RateLimitedError, sleep } from "../http";
 import { sendTelegram } from "../telegram";
 
 const onlyDomain = process.argv[2];
@@ -25,8 +25,8 @@ for (const store of targets) {
     console.error(`ERR ${store.domain}: ${message}`);
     await db.update(stores).set({ lastError: message.slice(0, 500) }).where(eq(stores.id, store.id));
     if (err instanceof RateLimitedError) {
-      console.error("Shopify limits this IP for all stores, stopping this run.");
-      break;
+      console.error("Shopify rate limit, cooling down 60s before the next store.");
+      await sleep(60_000);
     }
   }
 }

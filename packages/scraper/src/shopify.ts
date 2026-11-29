@@ -93,7 +93,11 @@ export async function fetchBestSellerHandles(domain: string, pages = 2): Promise
     let res: FetchResult;
     try {
       // sorted collection pages have a stricter rate limit than the rest of the storefront
-      res = await request(`https://${domain}/collections/all?sort_by=best-selling&page=${page}`, {}, 1);
+      res = await request(
+        `https://${domain}/collections/all?sort_by=best-selling&page=${page}`,
+        { maxRetryWaitMs: 65_000 },
+        1,
+      );
     } catch (err) {
       console.warn(`best-sellers unavailable for ${domain}: ${err instanceof Error ? err.message : err}`);
       break;

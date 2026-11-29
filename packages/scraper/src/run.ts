@@ -25,6 +25,7 @@ import {
   toPrice,
   type ShopifyProduct,
 } from "./shopify";
+import { RateLimitedError } from "./http";
 import { escapeHtml } from "./telegram";
 
 const INVENTORY_TOP_N = Number(process.env.INVENTORY_TOP_N ?? 40);
@@ -192,7 +193,14 @@ export async function scrapeStore(store: Store): Promise<ScrapeSummary> {
     for (const v of p.variants) {
       if (probes >= MAX_PROBES_PER_STORE) break outer;
       probes++;
-      const inv = v.available ? await probeInventory(domain, v.id) : 0;
+      let inv: number | null;
+      try {
+        inv = v.available ? await probeInventory(domain, v.id) : 0;
+      } catch (err) {
+        if (!(err instanceof RateLimitedError)) throw err;
+        console.warn(`inventory probe rate-limited for ${domain}, skipping stock this run`);
+        break outer;
+      }
       if (inv != null && v.available) trackedFound = true;
       inventoryByVariant.set(v.id, inv);
     }

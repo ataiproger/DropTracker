@@ -38,6 +38,8 @@ export interface RequestOptions {
   method?: "GET" | "POST";
   headers?: Record<string, string>;
   body?: string;
+  /** Longest Retry-After we are willing to sleep through before giving up with RateLimitedError. */
+  maxRetryWaitMs?: number;
 }
 
 async function viaFetch(url: string, opts: RequestOptions, headers: Record<string, string>): Promise<FetchResult> {
@@ -100,7 +102,7 @@ export async function request(url: string, opts: RequestOptions = {}, retries = 
       });
       if (res.status === 429 || res.status >= 500) {
         const retryAfterMs = res.retryAfter * 1000;
-        if (attempt < retries && retryAfterMs <= MAX_RETRY_WAIT_MS) {
+        if (attempt < retries && retryAfterMs <= (opts.maxRetryWaitMs ?? MAX_RETRY_WAIT_MS)) {
           await sleep(Math.max(retryAfterMs, 2000 * 2 ** attempt));
           continue;
         }
