@@ -20,6 +20,7 @@ const state = {
     { id: 2, handle: "beta", title: "Beta Cap", price: "10.00" },
   ],
   bestSellers: ["alpha"],
+  blockBestSellers: false,
 };
 const telegramMessages: string[] = [];
 
@@ -64,6 +65,11 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     case "/products.json":
       return respond(url.href, 200, { products: page === 1 ? state.products.map(shopifyProduct) : [] });
     case "/collections/all":
+      if (state.blockBestSellers) {
+        const res = respond(url.href, 429, "Too many requests", "text/plain");
+        res.headers.set("retry-after", "60");
+        return res;
+      }
       return respond(url.href, 200, page === 1 ? state.bestSellers.map((h) => `<a href="/products/${h}">x</a>`).join("") : "<p>empty</p>", "text/html");
     case "/cart/add.js": {
       const id = Number(new URLSearchParams(String(init?.body)).get("id"));
@@ -150,6 +156,15 @@ test("scrape pipeline: snapshots, sales estimate, events, queries", async () => 
   const s3 = await scrapeStore(again);
   assert.equal(s3.unitsSold, 0);
   assert.equal((await db.select().from(dbPkg.variantSnapshots)).length, before);
+
+  // run 4: ranking page rate-limited, store still scraped and previous ranks kept
+  state.blockBestSellers = true;
+  const rankSnapsBefore = (await db.select().from(dbPkg.bestsellerSnapshots)).length;
+  const [again2] = await db.select().from(dbPkg.stores);
+  const s4 = await scrapeStore(again2);
+  assert.equal(s4.events.filter((e) => e.type === "top10").length, 0);
+  assert.deepEqual((await dbPkg.topByRank(store.id)).map((p) => p.handle), ["beta", "alpha", "gamma"]);
+  assert.equal((await db.select().from(dbPkg.bestsellerSnapshots)).length, rankSnapsBefore);
 
   await pg.close();
 });

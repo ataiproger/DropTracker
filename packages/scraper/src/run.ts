@@ -83,14 +83,20 @@ export async function scrapeStore(store: Store): Promise<ScrapeSummary> {
   if (!shopProducts.length) throw new Error("products.json пустой или закрыт");
   const bestHandles = await fetchBestSellerHandles(domain);
 
-  const rankByHandle = new Map<string, number>();
-  const handleSet = new Set(shopProducts.map((p) => p.handle));
-  for (const h of bestHandles) {
-    if (handleSet.has(h) && !rankByHandle.has(h)) rankByHandle.set(h, rankByHandle.size + 1);
-  }
-
   const existingProducts = await db.select().from(products).where(eq(products.storeId, store.id));
   const existingByShopifyId = new Map(existingProducts.map((p) => [p.shopifyId, p]));
+
+  const rankByHandle = new Map<string, number>();
+  const ranksFresh = bestHandles.length > 0;
+  if (ranksFresh) {
+    const handleSet = new Set(shopProducts.map((p) => p.handle));
+    for (const h of bestHandles) {
+      if (handleSet.has(h) && !rankByHandle.has(h)) rankByHandle.set(h, rankByHandle.size + 1);
+    }
+  } else {
+    // ranking page blocked this run: keep the previous ranking instead of wiping it
+    for (const p of existingProducts) if (p.currentRank != null) rankByHandle.set(p.handle, p.currentRank);
+  }
 
   // --- products upsert ---
   const productRows = shopProducts.map((p) => ({
@@ -153,7 +159,7 @@ export async function scrapeStore(store: Store): Promise<ScrapeSummary> {
       updatedProductsCount++;
     }
     const rank = rankByHandle.get(p.handle);
-    if (!isFirstRun && rank && rank <= 10 && (old.currentRank == null || old.currentRank > 10)) {
+    if (!isFirstRun && ranksFresh && rank && rank <= 10 && (old.currentRank == null || old.currentRank > 10)) {
       newEvents.push({ type: "top10", productId: id, message: `Вошёл в топ-10 (#${rank}): ${p.title}` });
     }
   }
@@ -331,7 +337,7 @@ export async function scrapeStore(store: Store): Promise<ScrapeSummary> {
       const p = shopProducts.find((sp) => sp.handle === handle)!;
       return { storeId: store.id, productId: productIdByShopifyId.get(p.id)!, takenAt: now, rank };
     });
-  if (rankRows.length) await db.insert(bestsellerSnapshots).values(rankRows);
+  if (ranksFresh && rankRows.length) await db.insert(bestsellerSnapshots).values(rankRows);
 
   if (newEvents.length) {
     await db.insert(events).values(newEvents.map((e) => ({ ...e, storeId: store.id, createdAt: now })));

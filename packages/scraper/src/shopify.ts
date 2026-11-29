@@ -1,4 +1,4 @@
-import { getJson, request } from "./http";
+import { getJson, request, type FetchResult } from "./http";
 
 export interface ShopifyVariant {
   id: number;
@@ -90,7 +90,14 @@ export async function fetchBestSellerHandles(domain: string, pages = 2): Promise
   const seen = new Set<string>();
   const ordered: string[] = [];
   for (let page = 1; page <= pages; page++) {
-    const res = await request(`https://${domain}/collections/all?sort_by=best-selling&page=${page}`);
+    let res: FetchResult;
+    try {
+      // sorted collection pages have a stricter rate limit than the rest of the storefront
+      res = await request(`https://${domain}/collections/all?sort_by=best-selling&page=${page}`, {}, 1);
+    } catch (err) {
+      console.warn(`best-sellers unavailable for ${domain}: ${err instanceof Error ? err.message : err}`);
+      break;
+    }
     if (res.status !== 200) break;
     const re = /href=["'][^"']*?\/products\/([a-z0-9][a-z0-9\-_.%]*)/gi;
     let added = 0;

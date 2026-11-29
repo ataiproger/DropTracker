@@ -32,5 +32,5 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ALLOWED_IDS: ${{ secrets.TELEGRAM_ALLOWED_IDS }}
           INVENTORY_TOP_N: ${{ vars.INVENTORY_TOP_N || '40' }}
-          REQUEST_DELAY_MS: ${{ vars.REQUEST_DELAY_MS || '700' }}
+          REQUEST_DELAY_MS: ${{ vars.REQUEST_DELAY_MS || '1500' }}
           SPIKE_MIN_UNITS: ${{ vars.SPIKE_MIN_UNITS || '5' }}

@@ -36,7 +36,7 @@ console.log(`new in last 7 days: ${fresh.length}`);
 const handles = await fetchBestSellerHandles(meta.domain, 1);
 const byHandle = new Map(products.map((p) => [p.handle, p]));
 const top = handles.map((h) => byHandle.get(h)).filter(Boolean).slice(0, 10);
-console.log(`\nTop-10 best sellers:`);
+console.log(`\nTop-10 best sellers:${top.length ? "" : " недоступно (Shopify временно ограничил страницу рейтинга)"}`);
 for (const [i, p] of top.entries()) {
   const price = toPrice(p!.variants[0]?.price);
   console.log(`${String(i + 1).padStart(2)}. ${p!.title}  ${price ?? "?"} ${meta.currency ?? ""}`);

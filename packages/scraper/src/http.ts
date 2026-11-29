@@ -7,7 +7,7 @@ const USER_AGENTS = [
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
 ];
 
-const DELAY_MS = Number(process.env.REQUEST_DELAY_MS ?? 700);
+const DELAY_MS = Number(process.env.REQUEST_DELAY_MS ?? 1500);
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
