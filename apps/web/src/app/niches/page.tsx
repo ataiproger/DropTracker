@@ -7,7 +7,13 @@ import { money, num } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
 export default async function NichesPage() {
-  const rows = await listNiches();
+  let rows: Awaited<ReturnType<typeof listNiches>> = [];
+  let schemaError: string | null = null;
+  try {
+    rows = await listNiches();
+  } catch (err) {
+    schemaError = err instanceof Error ? err.message : String(err);
+  }
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -16,6 +22,13 @@ export default async function NichesPage() {
           Группируй конкурентов по нишам: сводная выручка, концентрация рынка, цены, отзывы и юнит-экономика.
         </p>
       </div>
+
+      {schemaError && (
+        <div className="card border-rose-500/40 text-sm text-rose-200">
+          Таблицы ниш ещё нет в базе Vercel (`{schemaError}`). Нужно накатить миграцию
+          `packages/db/drizzle/0001_niches_reviews_costs.sql` на тот же `DATABASE_URL`, что стоит в Environment Variables проекта.
+        </div>
+      )}
 
       <form action={createNicheAction} className="card flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
