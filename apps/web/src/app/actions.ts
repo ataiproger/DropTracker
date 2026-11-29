@@ -1,10 +1,9 @@
 "use server";
 
 import { deleteStore, getStore } from "@dt/db";
-import { addStore, scrapeStore } from "@dt/scraper";
+import { addStore } from "@dt/scraper";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { dispatchScrape } from "@/lib/github";
 
 export interface ActionState {
@@ -12,16 +11,10 @@ export interface ActionState {
   message: string;
 }
 
-async function scrapeNow(storeId: number) {
-  const store = await getStore(storeId);
-  if (store) await scrapeStore(store);
-}
-
-/** Prefer GitHub Actions (no serverless time limit); otherwise scrape in the background of this request. */
-async function scheduleScrape(storeId: number, domain: string): Promise<string> {
-  if (await dispatchScrape(domain)) return "Сбор данных запущен в GitHub Actions, обнови страницу через пару минут.";
-  after(() => scrapeNow(storeId).catch((e) => console.error("scrape failed", domain, e)));
-  return "Сбор данных запущен, обнови страницу через минуту.";
+// Scraping a store takes minutes, longer than a Vercel function may run, so it always happens in GitHub Actions.
+async function scheduleScrape(domain: string): Promise<string> {
+  if (await dispatchScrape(domain)) return "Сбор данных запущен в GitHub Actions, обнови страницу через 3–5 минут.";
+  return "Данные появятся после ближайшего планового сбора (каждые 6 часов) или запусти workflow scrape в GitHub Actions вручную.";
 }
 
 export async function addStoreAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -29,7 +22,7 @@ export async function addStoreAction(_prev: ActionState, formData: FormData): Pr
   if (!input) return { ok: false, message: "Введи домен магазина" };
   try {
     const store = await addStore(input);
-    const note = await scheduleScrape(store.id, store.domain);
+    const note = await scheduleScrape(store.domain);
     revalidatePath("/");
     return { ok: true, message: `${store.name} добавлен. ${note}` };
   } catch (e) {
@@ -41,7 +34,7 @@ export async function refreshStoreAction(formData: FormData) {
   const id = Number(formData.get("id"));
   const store = await getStore(id);
   if (!store) return;
-  await scheduleScrape(store.id, store.domain);
+  await scheduleScrape(store.domain);
   revalidatePath(`/stores/${id}`);
 }
 

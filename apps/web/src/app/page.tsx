@@ -68,7 +68,13 @@ export default async function HomePage() {
                     <td className="text-right">{num(store.productsCount)}</td>
                     <td className="text-right">{num(newProducts7d)}</td>
                     <td className="text-xs text-zinc-400">
-                      {store.lastError ? <span className="text-rose-400" title={store.lastError}>ошибка</span> : ago(store.lastScrapedAt)}
+                      {store.lastError ? (
+                        <span className="text-rose-400" title={store.lastError}>ошибка</span>
+                      ) : store.lastScrapedAt ? (
+                        ago(store.lastScrapedAt)
+                      ) : (
+                        <span className="text-amber-300">ожидает первого сбора</span>
+                      )}
                     </td>
                   </tr>
                 ))}
