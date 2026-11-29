@@ -12,7 +12,7 @@ export function middleware(req: NextRequest) {
   }
   return new NextResponse("Auth required", {
     status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="DropTrecker"' },
+    headers: { "WWW-Authenticate": 'Basic realm="DropTracker"' },
   });
 }
 

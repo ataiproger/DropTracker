@@ -56,7 +56,7 @@ test("telegram bot commands", async () => {
   assert.match(sent.at(-1)!.text, /Доступ закрыт/);
 
   await send(42, "/start");
-  assert.match(sent.at(-1)!.text, /DropTrecker/);
+  assert.match(sent.at(-1)!.text, /DropTracker/);
   assert.equal((await db.select().from(dbPkg.tgChats)).length, 1);
 
   await send(42, "/list");

@@ -14,7 +14,7 @@ import { dispatchScrape } from "./github";
 import { money, num } from "./format";
 
 const HELP = [
-  "<b>DropTrecker</b> — аналитика Shopify-конкурентов",
+  "<b>DropTracker</b> — аналитика Shopify-конкурентов",
   "",
   "/list — отслеживаемые магазины и выручка",
   "/add store.com — начать отслеживать магазин",

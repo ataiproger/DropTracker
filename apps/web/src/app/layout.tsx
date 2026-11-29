@@ -3,7 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DropTrecker — аналитика Shopify-конкурентов",
+  title: "DropTracker — аналитика Shopify-конкурентов",
   description: "Бестселлеры, новые товары и оценка выручки Shopify-магазинов",
 };
 
@@ -20,7 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="border-b border-zinc-800 bg-zinc-950/80 backdrop-blur">
           <div className="mx-auto flex max-w-7xl items-center gap-8 px-6 py-4">
             <Link href="/" className="text-lg font-semibold tracking-tight">
-              Drop<span className="text-emerald-400">Trecker</span>
+              Drop<span className="text-emerald-400">Tracker</span>
             </Link>
             <nav className="flex gap-5 text-sm text-zinc-400">
               {NAV.map((n) => (
