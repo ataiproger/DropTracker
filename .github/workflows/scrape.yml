@@ -1,0 +1,36 @@
+name: scrape
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: "Only scrape stores whose domain contains this text (empty = all)"
+        required: false
+        default: ""
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run scrape -- "$DOMAIN_FILTER"
+        env:
+          DOMAIN_FILTER: ${{ github.event.inputs.domain }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALLOWED_IDS: ${{ secrets.TELEGRAM_ALLOWED_IDS }}
+          INVENTORY_TOP_N: ${{ vars.INVENTORY_TOP_N || '40' }}
+          REQUEST_DELAY_MS: ${{ vars.REQUEST_DELAY_MS || '700' }}
+          SPIKE_MIN_UNITS: ${{ vars.SPIKE_MIN_UNITS || '5' }}

@@ -1,0 +1,27 @@
+{
+  "name": "@dt/scraper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "inspect": "tsx --env-file-if-exists=../../.env src/cli/inspect.ts",
+    "add-store": "tsx --env-file-if-exists=../../.env src/cli/add-store.ts",
+    "scrape": "tsx --env-file-if-exists=../../.env src/cli/scrape.ts",
+    "set-webhook": "tsx --env-file-if-exists=../../.env src/cli/set-webhook.ts",
+    "seed-demo": "tsx --env-file-if-exists=../../.env src/cli/seed-demo.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dt/db": "*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-socket": "^0.3.1",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
