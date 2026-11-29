@@ -4,6 +4,7 @@ import {
   events,
   getDb,
   inArray,
+  lt,
   productDailyStats,
   products,
   sql,
@@ -398,5 +399,5 @@ export function formatSummaryForTelegram(s: ScrapeSummary): string | null {
 
 export async function cleanupOldData(days = 120) {
   const cutoff = new Date(Date.now() - days * 864e5);
-  await getDb().delete(bestsellerSnapshots).where(sql`${bestsellerSnapshots.takenAt} < ${cutoff}`);
+  await getDb().delete(bestsellerSnapshots).where(lt(bestsellerSnapshots.takenAt, cutoff));
 }
