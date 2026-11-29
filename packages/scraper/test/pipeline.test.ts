@@ -6,6 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 
 process.env.REQUEST_DELAY_MS = "0";
+process.env.HTTP_CLIENT = "fetch";
 process.env.TELEGRAM_BOT_TOKEN = "test-token";
 process.env.TELEGRAM_ALLOWED_IDS = "42";
 
